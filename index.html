@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мобильная новелла</title>
+<style>
+  :root {
+    --bg: #14111f;
+    --panel: rgba(20, 16, 36, 0.94);
+    --text: #f4f0ff;
+    --muted: #a99cc9;
+    --accent: #ff7aa8;
+    --accent2: #7ad7ff;
+    --good: #7dffb0;
+    --bad: #ff7a7a;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: #000;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+  }
+  #app {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0 auto;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* ---------- Сцена ---------- */
+  #scene {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #2b1d4d 0%, #5a2e5e 55%, #1a1230 100%);
+    transition: background 0.6s;
+  }
+  #scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 30%, rgba(255,255,255,0.12), transparent 60%);
+  }
+  #character {
+    position: absolute;
+    bottom: 36%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 7rem;
+    filter: drop-shadow(0 10px 25px rgba(0,0,0,0.5));
+    z-index: 1;
+  }
+  #character.bump { animation: bump 0.35s; }
+  @keyframes bump {
+    0%   { transform: translateX(-50%) scale(1); }
+    40%  { transform: translateX(-50%) scale(1.06); }
+    100% { transform: translateX(-50%) scale(1); }
+  }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 14px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.6), transparent);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .stat-row { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .stat-row .label { width: 84px; color: var(--muted); white-space: nowrap; }
+  .bar {
+    flex: 1;
+    height: 8px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar > span {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 99px;
+    transition: width 0.5s ease;
+  }
+  .bar.stat > span { background: linear-gradient(90deg, var(--accent2), #b89bff); }
+  .bar.rel > span  { background: linear-gradient(90deg, #ff9fd0, var(--accent)); }
+  .val { width: 30px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #day-row { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+  #day { font-size: 12px; color: var(--muted); }
+  #menu-btn {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  #menu-btn.hidden { display: none; }
+
+  /* ---------- Диалог ---------- */
+  #dialog {
+    position: absolute;
+    left: 10px; right: 10px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    height: 36%;
+    min-height: 210px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius);
+    padding: 14px 16px 10px;
+    display: flex;
+    flex-direction: column;
+    z-index: 4;
+    box-shadow: 0 -8px 30px rgba(0,0,0,0.4);
+    cursor: pointer;
+    user-select: none;
+  }
+  #speaker {
+    font-weight: 700;
+    color: var(--accent);
+    font-size: 15px;
+    margin-bottom: 6px;
+    min-height: 1.2em;
+  }
+  #text {
+    flex: 1;
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-y: auto;
+  }
+  #next-icon {
+    align-self: flex-end;
+    font-size: 12px;
+    color: var(--muted);
+    opacity: 0;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.2; } }
+
+  /* ---------- Оверлеи ---------- */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 3, 12, 0.65);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
+    z-index: 10;
+    overflow-y: auto;
+  }
+  #overlay.show { display: flex; }
+  #overlay > *:first-child { margin-top: auto; }
+  #overlay > *:last-child { margin-bottom: auto; }
+  .overlay-title { text-align: center; font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .overlay-text { text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .opt {
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px;
+    background: rgba(255,255,255,0.1);
+    color: var(--text);
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.2s;
+    font-family: inherit;
+  }
+  .opt:active { transform: scale(0.98); }
+  .opt:hover:not(:disabled) { background: rgba(255,255,255,0.18); }
+  .opt:disabled { opacity: 0.45; cursor: not-allowed; }
+  .opt.selected { border-color: var(--accent2); }
+  .opt small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; }
+  .opt .icon { font-size: 1.5rem; margin-right: 8px; vertical-align: middle; }
+  .opt.center { text-align: center; }
+  .close-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 8px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  /* ---------- Всплывающие числа ---------- */
+  .float {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translateX(-50%);
+    font-weight: 700;
+    font-size: 18px;
+    pointer-events: none;
+    animation: floatUp 1.2s ease-out forwards;
+    z-index: 8;
+    white-space: nowrap;
+  }
+  @keyframes floatUp {
+    0%   { opacity: 0; transform: translate(-50%, 10px); }
+    20%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -40px); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene"></div>
+  <div id="character">🧝</div>
+
+  <div id="hud">
+    <div class="stat-row">
+      <span class="label">💪 Сила</span>
+      <div class="bar stat"><span id="bar-str"></span></div>
+      <span class="val" id="val-str"></span>
+    </div>
+    <div class="stat-row">
+      <span class="label">🧠 Разум</span>
+      <div class="bar stat"><span id="bar-int"></span></div>
+      <span class="val" id="val-int"></span>
+    </div>
+    <div class="stat-row">
+      <span class="label">✨ Обаяние</span>
+      <div class="bar stat"><span id="bar-cha"></span></div>
+      <span class="val" id="val-cha"></span>
+    </div>
+    <div class="stat-row">
+      <span class="label">💖 Алиса</span>
+      <div class="bar rel"><span id="bar-rel"></span></div>
+      <span class="val" id="val-rel"></span>
+    </div>
+    <div id="day-row">
+      <span id="day"></span>
+      <button id="menu-btn">👗 Наряд</button>
+    </div>
+  </div>
+
+  <div id="dialog">
+    <div id="speaker"></div>
+    <div id="text"></div>
+    <div id="next-icon">▼</div>
+  </div>
+
+  <div id="overlay"></div>
+</div>
+
+<script>
+/* =========================================================
+   СОСТОЯНИЕ
+   stats — базовые значения (то, что меняют выборы).
+   outfitBonus — бонус текущего наряда, хранится отдельно,
+   поэтому смена наряда не искажает базовые статы.
+   ========================================================= */
+const state = {
+  stats: { str: 40, int: 40, cha: 40 },
+  relation: 30,
+  day: 1,
+  outfit: "casual",
+  outfitBonus: {},
+};
+
+const OUTFITS = {
+  casual:  { name: "Повседневный", icon: "👕", desc: "Удобно и просто", req: null,        bonus: {} },
+  formal:  { name: "Деловой",      icon: "👔", desc: "+5 обаяния",      req: { int: 45 }, bonus: { cha: 5 } },
+  sporty:  { name: "Спортивный",   icon: "🎽", desc: "+5 силы",         req: { str: 50 }, bonus: { str: 5 } },
+  evening: { name: "Вечерний",     icon: "👗", desc: "+10 обаяния",     req: { cha: 60 }, bonus: { cha: 10 } },
+};
+
+/* =========================================================
+   СЦЕНАРИЙ
+   Узел: { scene?, day?, lines[], choices? | action? | next? | end? }
+   ========================================================= */
+const SCRIPT = {
+  start: {
+    scene: "linear-gradient(180deg,#2b1d4d,#5a2e5e 55%,#1a1230)",
+    lines: [
+      { speaker: "", text: "Утро. Школьный двор медленно наполняется шумом." },
+      { speaker: "Алиса", text: "Ой, привет! Ты опоздал сегодня минут на десять." },
+    ],
+    next: "meet",
+  },
+
+  meet: {
+    lines: [{ speaker: "Алиса", text: "Что скажешь в оправдание?" }],
+    choices: [
+      { text: "«Задержался, извини!»", effects: { rel: +3, cha: +2 }, next: "apology" },
+      { text: "«Тебе бы не помешало поспать подольше»", effects: { rel: -4, cha: +1 }, next: "sarcasm" },
+      { text: "«Я читал книгу и не заметил времени»", effects: { int: +3, rel: +2 }, next: "book" },
+    ],
+  },
+
+  apology: {
+    lines: [{ speaker: "Алиса", text: "Ладно, так и быть. Но в следующий раз предупреждай!" }],
+    next: "outfit_choice",
+  },
+
+  sarcasm: {
+    lines: [{ speaker: "Алиса", text: "Ты серьёзно? Ну спасибо, очень мило…" }],
+    next: "outfit_choice",
+  },
+
+  book: {
+    lines: [
+      { speaker: "Алиса", text: "Какая книга? Расскажи, мне правда интересно!" },
+      { speaker: "", text: "Разговор увлёк вас обоих, и вы почти не заметили, как прошла перемена." },
+    ],
+    next: "outfit_choice",
+  },
+
+  outfit_choice: {
+    lines: [{ speaker: "Алиса", text: "Слушай, сегодня вечером открытие выставки. Что наденешь?" }],
+    action: "outfit",
+    next: "day2",
+  },
+
+  day2: {
+    day: 2,
+    lines: [
+      { speaker: "", text: "День второй. Вы встречаетесь в библиотеке." },
+      { speaker: "Алиса", text: "Можем вместе позаниматься или сходить в спортзал. Как хочешь?" },
+    ],
+    choices: [
+      { text: "Позаниматься вместе", effects: { int: +4, rel: +3 }, next: "study", req: { int: 40 } },
+      { text: "Тренировка в зале",   effects: { str: +4, rel: +2 }, next: "gym",   req: { str: 40 } },
+      { text: "Просто погулять",     effects: { cha: +3, rel: +5 }, next: "walk" },
+    ],
+  },
+
+  study: {
+    lines: [
+      { speaker: "", text: "Вы просидели над конспектами до вечера. Алиса неожиданно улыбнулась." },
+      { speaker: "Алиса", text: "Знаешь, с тобой и скучные задачи не такие уж скучные." },
+    ],
+    next: "ending_check",
+  },
+
+  gym: {
+    lines: [
+      { speaker: "", text: "Тренировка выжала все силы, но вы оба выглядели довольными." },
+      { speaker: "Алиса", text: "Ого, ты совсем не сдаёшься! Мне нравится." },
+    ],
+    next: "ending_check",
+  },
+
+  walk: {
+    lines: [
+      { speaker: "", text: "Вы бродили по улицам, смеялись и болтали обо всём на свете." },
+      { speaker: "Алиса", text: "Давно мне не было так спокойно рядом с кем-то." },
+    ],
+    next: "ending_check",
+  },
+
+  ending_check: {
+    lines: [],
+    action: "ending",
+  },
+
+  end_good: {
+    title: "Концовка: Близкие друзья",
+    lines: [{ speaker: "", text: "Вы стали близкими друзьями. Алиса не упускает случая написать тебе первой." }],
+    end: true,
+  },
+
+  end_neutral: {
+    title: "Концовка: Знакомые",
+    lines: [{ speaker: "", text: "Вы хорошо общаетесь, но каждый идёт своей дорогой." }],
+    end: true,
+  },
+};
+
+/* =========================================================
+   ЭЛЕМЕНТЫ И ОБЩИЕ ФУНКЦИИ
+   ========================================================= */
+const el = {
+  scene: document.getElementById("scene"),
+  char: document.getElementById("character"),
+  speaker: document.getElementById("speaker"),
+  text: document.getElementById("text"),
+  nextIcon: document.getElementById("next-icon"),
+  dialog: document.getElementById("dialog"),
+  overlay: document.getElementById("overlay"),
+  day: document.getElementById("day"),
+  menuBtn: document.getElementById("menu-btn"),
+  app: document.getElementById("app"),
+};
+
+const STAT_NAMES = { str: "Сила", int: "Разум", cha: "Обаяние" };
+const clamp = v => Math.max(0, Math.min(100, v));
+
+// Эффективное значение стата = база + бонус наряда (только для показа и концовки)
+function effStat(k) {
+  return clamp(state.stats[k] + (state.outfitBonus[k] || 0));
+}
+
+function renderHUD() {
+  for (const k of ["str", "int", "cha"]) {
+    document.getElementById(`bar-${k}`).style.width = effStat(k) + "%";
+    document.getElementById(`val-${k}`).textContent = effStat(k);
+  }
+  document.getElementById("bar-rel").style.width = state.relation + "%";
+  document.getElementById("val-rel").textContent = state.relation;
+  el.day.textContent = `День ${state.day}`;
+}
+
+// Изменение базовых статов (выборы). Отношения и статы клампятся отдельно.
+function changeStat(key, delta) {
+  if (key === "rel") state.relation = clamp(state.relation + delta);
+  else if (STAT_NAMES[key]) state.stats[key] = clamp(state.stats[key] + delta);
+}
+
+function applyEffects(fx = {}) {
+  for (const [k, v] of Object.entries(fx)) {
+    changeStat(k, v);
+    const label = k === "rel" ? "Отношения" : STAT_NAMES[k];
+    floatText(`${label} ${v > 0 ? "+" : ""}${v}`, v > 0 ? "var(--good)" : "var(--bad)");
+  }
+  renderHUD();
+}
+
+// Требования проверяются по базовым статам, чтобы наряд
+// не мог разблокировать сам себя.
+function meetsReq(req) {
+  if (!req) return true;
+  return Object.entries(req).every(([k, v]) => state.stats[k] >= v);
+}
+
+function reqText(req) {
+  return Object.entries(req).map(([k, v]) => `${STAT_NAMES[k]} ${v}+`).join(", ");
+}
+
+function floatText(msg, color) {
+  const d = document.createElement("div");
+  d.className = "float";
+  d.textContent = msg;
+  d.style.color = color;
+  el.app.appendChild(d);
+  setTimeout(() => d.remove(), 1300);
+}
+
+function setScene(bg) {
+  el.scene.style.background = bg;
+}
+
+function openOverlay(html) {
+  el.overlay.innerHTML = html;
+  el.overlay.classList.add("show");
+}
+
+function closeOverlay() {
+  el.overlay.classList.remove("show");
+  el.overlay.innerHTML = "";
+}
+
+/* =========================================================
+   ПЕЧАТЬ ТЕКСТА
+   ========================================================= */
+let typingTimer = null;
+let fullText = "";
+let locked = false;    // true, пока открыт выбор, наряд или концовка
+let current = null;    // текущий узел
+let queue = [];        // оставшиеся реплики узла
+
+function isTyping() { return typingTimer !== null; }
+
+function typeLine(speaker, txt) {
+  el.speaker.textContent = speaker;
+  fullText = txt;
+  el.text.textContent = "";
+  el.nextIcon.style.opacity = 0;
+  if (speaker === "Алиса") {
+    el.char.classList.remove("bump");
+    void el.char.offsetWidth;
+    el.char.classList.add("bump");
+  }
+  let i = 0;
+  clearInterval(typingTimer);
+  typingTimer = setInterval(() => {
+    i++;
+    el.text.textContent = txt.slice(0, i);
+    if (i >= txt.length) finishTyping();
+  }, 25);
+}
+
+function finishTyping() {
+  clearInterval(typingTimer);
+  typingTimer = null;
+  el.text.textContent = fullText;
+  el.nextIcon.style.opacity = 1;
+}
+
+/* =========================================================
+   ДВИЖОК
+   ========================================================= */
+function goto(nodeId) {
+  const node = SCRIPT[nodeId];
+  if (!node) { console.error("Нет узла:", nodeId); return; }
+  current = node;
+
+  if (node.scene) setScene(node.scene);
+  if (node.day) { state.day = node.day; renderHUD(); }
+
+  queue = (node.lines || []).slice();
+  showNextLine();
+}
+
+function showNextLine() {
+  if (queue.length) {
+    const line = queue.shift();
+    typeLine(line.speaker, line.text);
+  } else {
+    finishNode();
+  }
+}
+
+function finishNode() {
+  const node = current;
+  if (node.end) return showEnding(node);
+  if (node.action === "outfit") return openOutfit(() => goto(node.next));
+  if (node.action === "ending") return goto(calcEnding());
+  if (node.choices) return showChoices(node.choices);
+  if (node.next) return goto(node.next);
+}
+
+function calcEnding() {
+  const total = effStat("str") + effStat("int") + effStat("cha");
+  return (state.relation >= 70 && total >= 120) ? "end_good" : "end_neutral";
+}
+
+// Тап по диалогу: сначала показать весь текст, потом перейти дальше
+el.dialog.addEventListener("click", () => {
+  if (locked) return;
+  if (isTyping()) { finishTyping(); return; }
+  showNextLine();
+});
+
+/* =========================================================
+   ВЫБОР ОТВЕТА
+   ========================================================= */
+function showChoices(choices) {
+  locked = true;
+  openOverlay(
+    `<div class="overlay-title">Ваш ответ</div>` +
+    choices.map((c, i) => {
+      const ok = meetsReq(c.req);
+      const req = c.req ? `<small>Нужно: ${reqText(c.req)}</small>` : "";
+      return `<button class="opt" data-i="${i}" ${ok ? "" : "disabled"}>${c.text}${req}</button>`;
+    }).join("")
+  );
+  el.overlay.querySelectorAll(".opt").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (!locked) return;          // защита от двойного тапа
+      locked = false;
+      const c = choices[+btn.dataset.i];
+      closeOverlay();
+      applyEffects(c.effects);
+      goto(c.next);
+    }, { once: true });
+  });
+}
+
+/* =========================================================
+   НАРЯДЫ
+   onDone — колбэк после выбора в сюжете; null, если открыто из HUD
+   ========================================================= */
+function openOutfit(onDone) {
+  locked = true;
+  const fromStory = !!onDone;
+  openOverlay(
+    `<div class="overlay-title">Выберите наряд</div>` +
+    Object.entries(OUTFITS).map(([id, o]) => {
+      const ok = meetsReq(o.req);
+      const req = o.req ? reqText(o.req) : "доступен всем";
+      const sel = state.outfit === id ? " selected" : "";
+      return `<button class="opt${sel}" data-id="${id}" ${ok ? "" : "disabled"}>
+                <span class="icon">${o.icon}</span><b>${o.name}</b>
+                <small>${o.desc} · ${req}</small>
+              </button>`;
+    }).join("") +
+    (fromStory ? "" : `<button class="close-btn" id="outfit-close">Закрыть</button>`)
+  );
+
+  el.overlay.querySelectorAll(".opt").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (!locked) return;
+      locked = false;
+      setOutfit(btn.dataset.id);
+      closeOverlay();
+      if (onDone) onDone();
+    }, { once: true });
+  });
+
+  const close = document.getElementById("outfit-close");
+  if (close) close.addEventListener("click", () => {
+    locked = false;
+    closeOverlay();
+  });
+}
+
+function setOutfit(id) {
+  const o = OUTFITS[id];
+  state.outfitBonus = { ...o.bonus };
+  state.outfit = id;
+  renderHUD();
+  floatText(`Наряд: ${o.name}`, "var(--accent2)");
+}
+
+// Кнопка в HUD: только когда ничего не печатается и не открыт выбор
+el.menuBtn.addEventListener("click", () => {
+  if (locked || isTyping() || current.end) return;
+  openOutfit(null);
+});
+
+/* =========================================================
+   КОНЦОВКА
+   ========================================================= */
+function showEnding(node) {
+  locked = true;
+  el.menuBtn.classList.add("hidden");
+  openOverlay(
+    `<div class="overlay-title">${node.title}</div>
+     <div class="overlay-text">${node.lines.map(l => l.text).join("<br><br>")}</div>
+     <div class="overlay-text" style="margin-top:12px">
+       Сила ${effStat("str")} · Разум ${effStat("int")} · Обаяние ${effStat("cha")} · Отношения ${state.relation}
+     </div>
+     <button class="opt center" id="restart">↻ Начать заново</button>`
+  );
+  document.getElementById("restart").addEventListener("click", () => location.reload());
+}
+
+/* =========================================================
+   СТАРТ
+   ========================================================= */
+renderHUD();
+setOutfit("casual");
+goto("start");
+</script>
+</body>
+</html>
